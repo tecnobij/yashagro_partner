@@ -23,3 +23,6 @@
 -keepattributes Signature
 -keepattributes InnerClasses
 -dontwarn java.lang.invoke.**
+
+# Flutter Deferred Components (Play Core)
+-dontwarn com.google.android.play.core.**

@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:partener_app/constants.dart';
 import 'package:partener_app/expert/lab_report/view/lab_report_view.dart';
 import 'package:partener_app/expert/farmer_details/controller/farmer_plot_controller.dart';
+import 'package:partener_app/expert/farmer_details/view/personal_schedule_section.dart';
 import 'package:partener_app/expert/chats/model/chat_room_model.dart';
 import 'package:partener_app/expert/work_diary/view/workdiary_table_widget.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -79,6 +80,17 @@ class UserDetailsScreen extends StatelessWidget {
                     title: "🧪 Lab Reports",
                     children: [
                       LabReportListWidget(plotId: chatRoom.plot?.id ?? 0),
+                    ],
+                  ),
+
+                  const SizedBox(height: 20),
+                  _buildCard(
+                    title: "📅 Personal Schedule",
+                    children: [
+                      PersonalScheduleSection(
+                        schedule: controller.personalSchedule.value,
+                        isLoading: controller.isScheduleLoading.value,
+                      ),
                     ],
                   ),
 

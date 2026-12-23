@@ -1,13 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:partener_app/expert/farmer_details/model/farmer_plot_model.dart';
+import 'package:partener_app/expert/farmer_details/model/personal_schedule_model.dart';
 import 'package:partener_app/expert/farmer_details/repo/farmer_api_service.dart';
 
 class FarmerPlotController extends GetxController {
   final FarmerApiService apiService = FarmerApiService();
 
   RxBool isLoading = true.obs;
+  RxBool isScheduleLoading = false.obs;
   FarmerPlotModel? plotModel;
+  Rxn<PersonalScheduleModel> personalSchedule = Rxn<PersonalScheduleModel>();
 
   RxMap<int, String> cropsMap = <int, String>{}.obs;
   RxMap<int, String> varietiesMap = <int, String>{}.obs;
@@ -27,9 +30,26 @@ class FarmerPlotController extends GetxController {
       _fetchPlantationTypes(),
     ]);
 
-    await _fetchFullPlot(plotId);
+    await Future.wait([
+      _fetchFullPlot(plotId),
+      _fetchPersonalSchedule(plotId),
+    ]);
 
     isLoading.value = false;
+  }
+
+  Future<void> _fetchPersonalSchedule(int plotId) async {
+    isScheduleLoading.value = true;
+    try {
+      final data = await apiService.fetchPersonalSchedule(plotId);
+      if (data != null) {
+        personalSchedule.value = PersonalScheduleModel.fromJson(data);
+      } else {
+        personalSchedule.value = null;
+      }
+    } finally {
+      isScheduleLoading.value = false;
+    }
   }
 
   Future<void> _fetchFullPlot(int plotId) async {

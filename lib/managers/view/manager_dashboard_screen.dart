@@ -9,6 +9,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:partener_app/services/routing_service.dart';
 
 import 'package:partener_app/managers/view/manager_employee_details_screen.dart';
+import 'package:partener_app/managers/widgets/employee_status_widgets.dart';
 import 'package:partener_app/marketer/view/marketer_map_screen.dart';
 import 'package:partener_app/expert/employee_tracking/view/work_status_widget.dart' as import_work_status;
 import 'package:partener_app/utils/app_routes.dart';
@@ -167,7 +168,54 @@ class ManagerDashboardScreen extends StatelessWidget {
                     ),
                   ],
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
+                if (controller.employees.isNotEmpty) ...[
+                  Builder(
+                    builder: (_) {
+                      int onlineCount = 0;
+                      int logoutCount = 0;
+                      int offlineCount = 0;
+                      for (final emp in controller.employees) {
+                        final info = EmployeeWorkStatusInfo.fromData(
+                          statusData: controller.employeeStatuses[emp.id],
+                          rangeData: controller.employeeRangeSummaries[emp.id],
+                        );
+                        if (info.state == EmployeeWorkState.online) {
+                          onlineCount++;
+                        } else if (info.state == EmployeeWorkState.logout) {
+                          logoutCount++;
+                        } else {
+                          offlineCount++;
+                        }
+                      }
+                      return Row(
+                        children: [
+                          _buildStatusCountChip(
+                            'Online',
+                            onlineCount,
+                            Colors.green,
+                            Colors.green.shade50,
+                          ),
+                          const SizedBox(width: 8),
+                          _buildStatusCountChip(
+                            'Logout',
+                            logoutCount,
+                            Colors.orange.shade800,
+                            Colors.orange.shade50,
+                          ),
+                          const SizedBox(width: 8),
+                          _buildStatusCountChip(
+                            'Offline',
+                            offlineCount,
+                            Colors.red.shade700,
+                            Colors.red.shade50,
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 14),
+                ],
 
                 // if (controller.managerProfile.value?.roleId == 8)
                 if (controller.isMapView.value) ...[
@@ -334,14 +382,11 @@ class ManagerDashboardScreen extends StatelessWidget {
                           final emp = controller.employees.firstWhereOrNull(
                             (e) => e.id == entry.key,
                           );
-                          final statusData = controller.employeeStatuses[entry.key];
-                          final workSession =
-                              statusData != null
-                                  ? statusData['work_session']
-                                  : null;
-                          final isOnline =
-                              (workSession != null && workSession['status'] == 'ACTIVE') ||
-                              (statusData != null && statusData['current_status'] == 'WORKING');
+                          final statusInfo = EmployeeWorkStatusInfo.fromData(
+                            statusData: controller.employeeStatuses[entry.key],
+                            rangeData:
+                                controller.employeeRangeSummaries[entry.key],
+                          );
 
                           return Marker(
                             point: entry.value,
@@ -356,10 +401,7 @@ class ManagerDashboardScreen extends StatelessWidget {
                                   Container(
                                     padding: const EdgeInsets.all(4),
                                     decoration: BoxDecoration(
-                                      color:
-                                          isOnline
-                                              ? Colors.green.shade600
-                                              : Colors.red.shade600,
+                                      color: statusInfo.dotColor,
                                       shape: BoxShape.circle,
                                       border: Border.all(
                                         color: Colors.white,
@@ -373,8 +415,11 @@ class ManagerDashboardScreen extends StatelessWidget {
                                       ],
                                     ),
                                     child: Icon(
-                                      isOnline
+                                      statusInfo.state == EmployeeWorkState.online
                                           ? Icons.directions_walk_rounded
+                                          : statusInfo.state ==
+                                              EmployeeWorkState.logout
+                                          ? Icons.logout_rounded
                                           : Icons.location_off_rounded,
                                       color: Colors.white,
                                       size: 14,
@@ -519,28 +564,15 @@ class ManagerDashboardScreen extends StatelessWidget {
     if (emp == null) return const SizedBox.shrink();
 
     final rangeData = controller.selectedEmployeeRange.value;
-    final workSession = rangeData != null ? rangeData['work_session'] : null;
     final travelMeter = rangeData != null ? rangeData['travel_meter'] ?? 0 : 0;
     final statusData = controller.employeeStatuses[emp.id];
-    final liveSession = statusData != null ? statusData['work_session'] : null;
-    final isOnline =
-        (liveSession != null && liveSession['status'] == 'ACTIVE') ||
-        (statusData != null && statusData['current_status'] == 'WORKING');
+    final statusInfo = EmployeeWorkStatusInfo.fromData(
+      statusData: statusData,
+      rangeData: rangeData ?? controller.employeeRangeSummaries[emp.id],
+    );
 
-    String loginTime = 'N/A';
-    String logoutTime = 'N/A';
-    if (workSession != null) {
-      if (workSession['start_time'] != null) {
-        loginTime = DateFormat(
-          'hh:mm a',
-        ).format(DateTime.parse(workSession['start_time']).toLocal());
-      }
-      if (workSession['end_time'] != null) {
-        logoutTime = DateFormat(
-          'hh:mm a',
-        ).format(DateTime.parse(workSession['end_time']).toLocal());
-      }
-    }
+    final loginTime = statusInfo.loginTime == '--' ? 'N/A' : statusInfo.loginTime;
+    final logoutTime = statusInfo.logoutTime == '--' ? 'N/A' : statusInfo.logoutTime;
 
     final visits =
         rangeData != null
@@ -594,30 +626,8 @@ class ManagerDashboardScreen extends StatelessWidget {
                         fontSize: 15,
                       ),
                     ),
-                    Row(
-                      children: [
-                        Container(
-                          width: 6,
-                          height: 6,
-                          decoration: BoxDecoration(
-                            color: isOnline ? Colors.green : Colors.red,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          isOnline ? 'Online' : 'Offline',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.bold,
-                            color:
-                                isOnline
-                                    ? Colors.green.shade700
-                                    : Colors.red.shade700,
-                          ),
-                        ),
-                      ],
-                    ),
+                    const SizedBox(height: 2),
+                    EmployeeStatusBadge(info: statusInfo),
                   ],
                 ),
               ),
@@ -704,6 +714,46 @@ class ManagerDashboardScreen extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildStatusCountChip(
+    String label,
+    int count,
+    Color color,
+    Color bgColor,
+  ) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+        decoration: BoxDecoration(
+          color: bgColor,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: color.withOpacity(0.2)),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+            ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: Text(
+                '$label: $count',
+                style: TextStyle(
+                  color: color,
+                  fontSize: 11,
+                  fontWeight: FontWeight.bold,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -825,53 +875,19 @@ class _EmployeePremiumCard extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Obx(() {
-                        final statusData =
-                            controller.employeeStatuses[employee.id];
-                        final workSession =
-                            statusData != null
-                                ? statusData['work_session']
-                                : null;
-                        final isOnline =
-                            (workSession != null && workSession['status'] == 'ACTIVE') ||
-                            (statusData != null && statusData['current_status'] == 'WORKING');
+                        final statusInfo = EmployeeWorkStatusInfo.fromData(
+                          statusData: controller.employeeStatuses[employee.id],
+                          rangeData:
+                              controller.employeeRangeSummaries[employee.id],
+                        );
 
-                        return Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 2,
-                          ),
-                          decoration: BoxDecoration(
-                            color:
-                                isOnline
-                                    ? Colors.green.shade50
-                                    : Colors.red.shade50,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 6,
-                                height: 6,
-                                decoration: BoxDecoration(
-                                  color: isOnline ? Colors.green : Colors.red,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                isOnline ? 'Online' : 'Offline',
-                                style: TextStyle(
-                                  color:
-                                      isOnline
-                                          ? Colors.green.shade800
-                                          : Colors.red.shade800,
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            EmployeeStatusBadge(info: statusInfo),
+                            const SizedBox(height: 5),
+                            EmployeeLoginLogoutRow(info: statusInfo),
+                          ],
                         );
                       }),
                       const SizedBox(height: 4),

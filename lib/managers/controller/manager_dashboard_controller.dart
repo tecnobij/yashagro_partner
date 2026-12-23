@@ -44,21 +44,50 @@ class ManagerDashboardController extends GetxController {
   Future<void> fetchMyEmployees() async {
     try {
       final dataList = await _managerApi.getMyEmployees();
-      employees.value =
-          dataList
-              .map((e) => UserModel.fromJson(e as Map<String, dynamic>))
-              .toList();
+      final List<UserModel> loaded = [];
+      for (final item in dataList) {
+        if (item is Map<String, dynamic>) {
+          final user = UserModel.fromJson(item);
+          loaded.add(user);
+          if (user.id != null) {
+            // Preserve live status/location/location_date returned directly by /api/manager/my-employees
+            employeeStatuses[user.id!] = {
+              ...?employeeStatuses[user.id!],
+              if (item['status'] != null) 'status': item['status'],
+              if (item['location'] != null) 'location': item['location'],
+              if (item['location_date'] != null)
+                'location_date': item['location_date'],
+            };
+            if (item['location'] != null) {
+              _setEmployeeLocation(user.id!, item['location'].toString());
+            }
+          }
+        }
+      }
+      employees.value = loaded;
     } catch (e) {
       errorMessage.value = "Failed to load employees.";
       print(e);
     }
-    // Fetch locations in the background
+    // Fetch today's range summary & dashboard details in the background
     fetchAllEmployeeLocations();
+  }
+
+  void _setEmployeeLocation(int empId, String locStr) {
+    final parts = locStr.split(',');
+    if (parts.length >= 2) {
+      final lat = double.tryParse(parts[0].trim());
+      final lng = double.tryParse(parts[1].trim());
+      if (lat != null && lng != null) {
+        employeeLocations[empId] = LatLng(lat, lng);
+      }
+    }
   }
 
   var isMapView = false.obs;
   var employeeLocations = <int, LatLng>{}.obs;
   var employeeStatuses = <int, Map<String, dynamic>>{}.obs;
+  var employeeRangeSummaries = <int, Map<String, dynamic>>{}.obs;
 
   void toggleMapView(bool value) {
     isMapView.value = value;
@@ -69,25 +98,29 @@ class ManagerDashboardController extends GetxController {
   }
 
   Future<void> fetchAllEmployeeLocations() async {
-    for (var emp in employees) {
-      if (emp.id != null) {
-        final data = await _managerApi.getEmployeeDashboard(emp.id!);
-        if (data != null) {
-          employeeStatuses[emp.id!] = data;
-          if (data['current_location'] != null) {
-            final locStr = data['current_location'].toString();
-            final parts = locStr.split(',');
-            if (parts.length >= 2) {
-              final lat = double.tryParse(parts[0].trim());
-              final lng = double.tryParse(parts[1].trim());
-              if (lat != null && lng != null) {
-                employeeLocations[emp.id!] = LatLng(lat, lng);
-              }
+    final todayStr = DateFormat('yyyy-MM-dd').format(DateTime.now());
+    await Future.wait(
+      employees.where((emp) => emp.id != null).map((emp) async {
+        final empId = emp.id!;
+        final rangeData = await _managerApi.fetchEmployeeRangeSummary(
+          employeeId: empId,
+          startDate: todayStr,
+          endDate: todayStr,
+        );
+
+        if (rangeData != null) {
+          employeeRangeSummaries[empId] = rangeData;
+          // Use latest recorded location from today's range summary if available
+          final locs = rangeData['locations'];
+          if (locs is List && locs.isNotEmpty) {
+            final last = locs.last;
+            if (last is Map && last['location'] != null) {
+              _setEmployeeLocation(empId, last['location'].toString());
             }
           }
         }
-      }
-    }
+      }),
+    );
   }
 
   var selectedEmployeeId = Rxn<int>();

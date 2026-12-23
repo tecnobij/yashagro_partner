@@ -22,6 +22,8 @@ class ApiRoutes {
   static String labReportsEndpoint = '/api/lab-reports-expert/';
   static String authEndpoint = '/api/auth';
   static String expertWorkEndpoint = '/api/expertwork?user_id=';
+  static String personalScheduleDetailsEndpoint =
+      '/api/v2/personal-schedule-details/';
   static String createVisitEndpoint = '/api/visit/create';
 
   // Visit Request Endpoints

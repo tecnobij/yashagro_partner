@@ -3,7 +3,9 @@ import 'package:get/get.dart';
 import 'package:partener_app/models/user_model.dart';
 import 'package:partener_app/super_manager/controller/super_manager_dashboard_controller.dart';
 import 'package:partener_app/super_manager/view/super_manager_employee_list_screen.dart';
+import 'package:partener_app/super_manager/view/super_manager_report_export_screen.dart';
 import 'package:partener_app/managers/view/manager_employee_details_screen.dart';
+import 'package:partener_app/managers/widgets/employee_status_widgets.dart';
 
 class SuperManagerDashboardScreen extends StatelessWidget {
   const SuperManagerDashboardScreen({super.key});
@@ -30,6 +32,24 @@ class SuperManagerDashboardScreen extends StatelessWidget {
           ),
         ),
         actions: [
+          Container(
+            margin: const EdgeInsets.only(right: 8),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 10,
+                ),
+              ],
+            ),
+            child: IconButton(
+              icon: Icon(Icons.picture_as_pdf_rounded, color: Colors.purple.shade700),
+              tooltip: 'Export Report PDF',
+              onPressed: () => Get.to(() => const SuperManagerReportExportScreen()),
+            ),
+          ),
           Container(
             margin: const EdgeInsets.only(right: 16),
             decoration: BoxDecoration(
@@ -110,28 +130,43 @@ class SuperManagerDashboardScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    child: Column(
                       children: [
-                        Column(
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
                           children: [
-                            Text(
-                              "${controller.managers.length}",
-                              style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
+                            Column(
+                              children: [
+                                Text(
+                                  "${controller.managers.length}",
+                                  style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text("Total Managers", style: TextStyle(color: Colors.white70, fontSize: 12)),
+                              ],
                             ),
-                            const SizedBox(height: 4),
-                            const Text("Total Managers", style: TextStyle(color: Colors.white70, fontSize: 12)),
+                            Container(width: 1, height: 40, color: Colors.white24),
+                            Column(
+                              children: [
+                                Text(
+                                  "${controller.employees.length}",
+                                  style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
+                                ),
+                                const SizedBox(height: 4),
+                                const Text("Total Marketers", style: TextStyle(color: Colors.white70, fontSize: 12)),
+                              ],
+                            ),
                           ],
                         ),
-                        Container(width: 1, height: 40, color: Colors.white24),
-                        Column(
+                        const SizedBox(height: 12),
+                        Container(height: 1, color: Colors.white24),
+                        const SizedBox(height: 10),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceAround,
                           children: [
-                            Text(
-                              "${controller.employees.length}",
-                              style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.bold),
-                            ),
-                            const SizedBox(height: 4),
-                            const Text("Total Marketers", style: TextStyle(color: Colors.white70, fontSize: 12)),
+                            _buildStatusSummaryItem("Online", controller.onlineEmployeesCount, Colors.greenAccent),
+                            _buildStatusSummaryItem("Logout", controller.logoutEmployeesCount, Colors.orangeAccent),
+                            _buildStatusSummaryItem("Offline", controller.offlineEmployeesCount, Colors.redAccent),
                           ],
                         ),
                       ],
@@ -262,6 +297,28 @@ class SuperManagerDashboardScreen extends StatelessWidget {
     );
   }
 
+  Widget _buildStatusSummaryItem(String label, int count, Color color) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          "$label: $count",
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 12,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildManagersTab(BuildContext context, SuperManagerDashboardController controller) {
     final list = controller.filteredManagers;
     if (list.isEmpty) {
@@ -271,7 +328,7 @@ class SuperManagerDashboardScreen extends StatelessWidget {
       padding: const EdgeInsets.all(20),
       itemCount: list.length,
       itemBuilder: (context, index) {
-        return _ManagerCard(manager: list[index]);
+        return _ManagerCard(manager: list[index], controller: controller);
       },
     );
   }
@@ -290,6 +347,7 @@ class SuperManagerDashboardScreen extends StatelessWidget {
         return _EmployeeCard(
           employee: employee,
           managerName: managerName,
+          controller: controller,
           onReassign: () => _showReassignBottomSheet(context, employee, controller),
         );
       },
@@ -438,7 +496,8 @@ class SuperManagerDashboardScreen extends StatelessWidget {
 
 class _ManagerCard extends StatelessWidget {
   final UserModel manager;
-  const _ManagerCard({required this.manager});
+  final SuperManagerDashboardController controller;
+  const _ManagerCard({required this.manager, required this.controller});
 
   @override
   Widget build(BuildContext context) {
@@ -480,6 +539,18 @@ class _ManagerCard extends StatelessWidget {
                     children: [
                       Text(manager.name ?? "Unknown", style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 4),
+                      Obx(() {
+                        final statusInfo = controller.getWorkStatusInfo(manager.id);
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            EmployeeStatusBadge(info: statusInfo),
+                            const SizedBox(height: 4),
+                            EmployeeLoginLogoutRow(info: statusInfo),
+                          ],
+                        );
+                      }),
+                      const SizedBox(height: 4),
                       Text("ID: ${manager.id ?? 'N/A'}", style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
                       Text(manager.mobileNo ?? "No Phone", style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
                     ],
@@ -506,11 +577,13 @@ class _ManagerCard extends StatelessWidget {
 class _EmployeeCard extends StatelessWidget {
   final UserModel employee;
   final String managerName;
+  final SuperManagerDashboardController controller;
   final VoidCallback onReassign;
 
   const _EmployeeCard({
     required this.employee,
     required this.managerName,
+    required this.controller,
     required this.onReassign,
   });
 
@@ -553,6 +626,18 @@ class _EmployeeCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(employee.name ?? "Unknown", style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                      const SizedBox(height: 4),
+                      Obx(() {
+                        final statusInfo = controller.getWorkStatusInfo(employee.id);
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            EmployeeStatusBadge(info: statusInfo),
+                            const SizedBox(height: 4),
+                            EmployeeLoginLogoutRow(info: statusInfo),
+                          ],
+                        );
+                      }),
                       const SizedBox(height: 4),
                       Text("ID: ${employee.id ?? 'N/A'}", style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),
                       Text(employee.mobileNo ?? "No Phone", style: TextStyle(fontSize: 12, color: Colors.grey.shade600)),

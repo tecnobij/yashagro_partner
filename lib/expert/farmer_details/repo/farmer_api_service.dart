@@ -263,4 +263,36 @@ class FarmerApiService {
       return false;
     }
   }
+
+  /// Fetch Personal Schedule Details for a Plot
+  Future<Map<String, dynamic>?> fetchPersonalSchedule(int plotId) async {
+    try {
+      log("🔹 Fetching Personal Schedule for Plot ID: $plotId");
+      String? authToken = await SharedPrefs.getUserToken();
+      if (authToken == null || authToken.isEmpty) return null;
+
+      final response = await _dio.get(
+        "$baseUrl${ApiRoutes.personalScheduleDetailsEndpoint}$plotId",
+        options: Options(
+          headers: {
+            "Authorization": "Bearer $authToken",
+            "Content-Type": "application/json",
+          },
+          validateStatus: (status) => status != null && status < 500,
+        ),
+      );
+
+      if (response.statusCode == 200 &&
+          response.data is Map &&
+          response.data['data'] is Map<String, dynamic>) {
+        return Map<String, dynamic>.from(response.data['data'] as Map);
+      }
+
+      log("⚠️ Failed to fetch personal schedule: ${response.data}");
+      return null;
+    } catch (e) {
+      log("❌ Error Fetching Personal Schedule: $e");
+      return null;
+    }
+  }
 }

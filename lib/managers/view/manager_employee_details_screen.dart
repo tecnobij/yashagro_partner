@@ -425,20 +425,28 @@ class _ManagerEmployeeDetailsScreenState
           return v['type'] == selectedFilter;
         }).toList();
 
-    // Parse session times
+    // Parse session times (fall back to earliest recorded location when work_session is null)
     String loginTime = 'N/A';
     String logoutTime = 'N/A';
-    if (workSession != null) {
-      if (workSession['start_time'] != null) {
+    final rawStartTime =
+        (workSession != null ? workSession['start_time'] : null) ??
+        (sortedLocations.isNotEmpty
+            ? (sortedLocations.first['recorded_at'] ??
+                sortedLocations.first['created_at'])
+            : null);
+    if (rawStartTime != null && rawStartTime.toString().trim().isNotEmpty) {
+      try {
         loginTime = DateFormat(
           'hh:mm a',
-        ).format(DateTime.parse(workSession['start_time']).toLocal());
-      }
-      if (workSession['end_time'] != null) {
+        ).format(DateTime.parse(rawStartTime.toString()).toLocal());
+      } catch (_) {}
+    }
+    if (workSession != null && workSession['end_time'] != null) {
+      try {
         logoutTime = DateFormat(
           'hh:mm a',
-        ).format(DateTime.parse(workSession['end_time']).toLocal());
-      }
+        ).format(DateTime.parse(workSession['end_time'].toString()).toLocal());
+      } catch (_) {}
     }
 
     // Parse odometer photos

@@ -3,6 +3,7 @@ import 'package:get/get.dart';
 import 'package:partener_app/models/user_model.dart';
 import 'package:partener_app/super_manager/controller/super_manager_employee_list_controller.dart';
 import 'package:partener_app/managers/view/manager_employee_details_screen.dart';
+import 'package:partener_app/managers/widgets/employee_status_widgets.dart';
 
 class SuperManagerEmployeeListScreen extends StatelessWidget {
   final UserModel manager;
@@ -125,7 +126,7 @@ class SuperManagerEmployeeListScreen extends StatelessWidget {
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(20),
               children: [
-                _ManagerHeaderCard(manager: manager),
+                _ManagerHeaderCard(manager: manager, controller: controller),
                 const SizedBox(height: 20),
                 Row(
                   children: [
@@ -193,6 +194,7 @@ class SuperManagerEmployeeListScreen extends StatelessWidget {
                       .map((employee) => _EmployeeCard(
                             employee: employee,
                             managerId: manager.id ?? 0,
+                            controller: controller,
                           ))
                       .toList(),
               ],
@@ -208,8 +210,13 @@ class SuperManagerEmployeeListScreen extends StatelessWidget {
 class _EmployeeCard extends StatelessWidget {
   final UserModel employee;
   final int managerId;
+  final SuperManagerEmployeeListController controller;
 
-  const _EmployeeCard({required this.employee, required this.managerId});
+  const _EmployeeCard({
+    required this.employee,
+    required this.managerId,
+    required this.controller,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -284,6 +291,18 @@ class _EmployeeCard extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(height: 4),
+                      Obx(() {
+                        final statusInfo = controller.getWorkStatusInfo(employee.id);
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            EmployeeStatusBadge(info: statusInfo),
+                            const SizedBox(height: 4),
+                            EmployeeLoginLogoutRow(info: statusInfo),
+                          ],
+                        );
+                      }),
+                      const SizedBox(height: 4),
                       Row(
                         children: [
                           Icon(
@@ -339,8 +358,12 @@ class _EmployeeCard extends StatelessWidget {
 
 class _ManagerHeaderCard extends StatelessWidget {
   final UserModel manager;
+  final SuperManagerEmployeeListController controller;
 
-  const _ManagerHeaderCard({required this.manager});
+  const _ManagerHeaderCard({
+    required this.manager,
+    required this.controller,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -443,6 +466,27 @@ class _ManagerHeaderCard extends StatelessWidget {
                               color: Colors.white70,
                             ),
                           ),
+                          const SizedBox(height: 6),
+                          Obx(() {
+                            final statusInfo =
+                                controller.getWorkStatusInfo(manager.id);
+                            return Wrap(
+                              spacing: 8,
+                              runSpacing: 4,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                EmployeeStatusBadge(info: statusInfo),
+                                Text(
+                                  "In: ${statusInfo.loginTime}  •  Out: ${statusInfo.logoutTime}",
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            );
+                          }),
                         ],
                       ),
                     ),
