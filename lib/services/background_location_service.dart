@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:developer';
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:battery_plus/battery_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_background_service/flutter_background_service.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:geolocator/geolocator.dart';
@@ -59,19 +61,37 @@ Future<void> initializeBackgroundService() async {
       foregroundServiceTypes: [AndroidForegroundType.location],
     ),
     iosConfiguration: IosConfiguration(
-      // iOS: we don't use background service, just foreground timer
       autoStart: false,
       onForeground: onBackgroundServiceStart,
+      onBackground: onIosBackground,
     ),
   );
+}
+
+@pragma('vm:entry-point')
+Future<bool> onIosBackground(ServiceInstance service) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  return true;
 }
 
 /// Top-level entry point for the background isolate.
 /// IMPORTANT: must be a top-level function (not a method).
 @pragma('vm:entry-point')
 void onBackgroundServiceStart(ServiceInstance service) async {
-  // Background isolate doesn't share memory with the UI isolate.
-  // We use SharedPreferences and HTTP directly.
+  // Ensure platform plugins (Geolocator, SharedPreferences, Battery) work
+  // in the background isolate even after the main UI task is closed.
+  DartPluginRegistrant.ensureInitialized();
+
+  if (service is AndroidServiceInstance) {
+    service.setAsForegroundService();
+    service.on('setAsForeground').listen((_) {
+      service.setAsForegroundService();
+    });
+    service.on('setAsBackground').listen((_) {
+      service.setAsBackgroundService();
+    });
+  }
 
   log('🚀 Background service started', name: 'bg_location');
 
@@ -125,8 +145,12 @@ void onBackgroundServiceStart(ServiceInstance service) async {
     await service.stopSelf();
   });
 
+  bool isSending = false;
+
   // ── Immediately send one location update, then repeat every 60 s ────────
   Future<void> sendLocationUpdate() async {
+    if (isSending) return;
+    isSending = true;
     try {
       final prefs = await SharedPreferences.getInstance();
       final isWorking = prefs.getBool(_kIsWorkingKey) ?? false;
@@ -152,14 +176,37 @@ void onBackgroundServiceStart(ServiceInstance service) async {
       // Connect or reconnect background socket
       connectSocket(token);
 
-      // Get current position
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-        ),
-      );
+      // Get current position with timeout & fallback so background GPS never hangs
+      Position? position;
+      try {
+        position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+          ),
+        ).timeout(const Duration(seconds: 25));
+      } catch (e) {
+        log('⚠️ High-accuracy GPS timeout/error: $e. Trying medium...', name: 'bg_location');
+        try {
+          position = await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.medium,
+            ),
+          ).timeout(const Duration(seconds: 12));
+        } catch (_) {
+          position = await Geolocator.getLastKnownPosition();
+        }
+      }
 
-      final batteryLevel = await battery.batteryLevel;
+      if (position == null) {
+        log('⚠️ Could not obtain GPS position in background.', name: 'bg_location');
+        return;
+      }
+
+      int batteryLevel = 0;
+      try {
+        batteryLevel = await battery.batteryLevel;
+      } catch (_) {}
+
       final location = '${position.latitude},${position.longitude}';
 
       log(
@@ -171,14 +218,15 @@ void onBackgroundServiceStart(ServiceInstance service) async {
         'lat: ${position.latitude.toStringAsFixed(4)}, lng: ${position.longitude.toStringAsFixed(4)}',
       );
 
+      final payload = {
+        'location': location,
+        'accuracy': position.accuracy,
+        'battery_percentage': batteryLevel,
+        'speed': position.speed,
+      };
+
       // Emit over WebSocket if connected
       if (socket != null && socket!.connected) {
-        final payload = {
-          'location': location,
-          'accuracy': position.accuracy,
-          'battery_percentage': batteryLevel,
-          'speed': position.speed,
-        };
         log(
           '📍 Emitting location via background WebSocket: $payload',
           name: 'bg_location',
@@ -187,17 +235,12 @@ void onBackgroundServiceStart(ServiceInstance service) async {
       } else {
         // Fallback to HTTP POST
         log(
-          '⚠️ Background WebSocket not connected. Falling back to HTTP POST.',
+          '⚠️ Background WebSocket not connected. Sending via HTTP POST.',
           name: 'bg_location',
         );
         final response = await dio.post(
           '${ApiRoutes.baseUri}${ApiRoutes.locationEndpoint}',
-          data: {
-            'location': location,
-            'accuracy': position.accuracy,
-            'battery_percentage': batteryLevel,
-            'speed': position.speed,
-          },
+          data: payload,
           options: Options(
             headers: {
               'Authorization': 'Bearer $token',
@@ -212,6 +255,8 @@ void onBackgroundServiceStart(ServiceInstance service) async {
       }
     } catch (e) {
       log('❌ Error in background location update: $e', name: 'bg_location');
+    } finally {
+      isSending = false;
     }
   }
 

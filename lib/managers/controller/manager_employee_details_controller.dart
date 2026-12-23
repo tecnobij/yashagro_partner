@@ -5,10 +5,15 @@ class ManagerEmployeeDetailsController extends GetxController {
   final ManagerApiService _managerApi = ManagerApiService();
   
   var isLoading = false.obs;
+  var selectedFilter = 'ALL'.obs; // ALL, FARM_VISIT, CUSTOMER_VISIT
   var dashboardData = Rxn<Map<String, dynamic>>();
   var todaySummary = Rxn<Map<String, dynamic>>();
   var monthSummary = Rxn<Map<String, dynamic>>();
   var targets = <dynamic>[].obs;
+
+  void setFilter(String filter) {
+    selectedFilter.value = filter;
+  }
   
   Future<void> fetchEmployeeData(int employeeId) async {
     isLoading.value = true;

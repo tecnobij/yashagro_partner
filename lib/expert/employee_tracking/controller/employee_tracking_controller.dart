@@ -52,6 +52,7 @@ class EmployeeTrackingController extends GetxController {
         );
         return;
       }
+      await LocationDisclosureDialog.ensureBackgroundLocationPermission();
     }
 
     isLoading.value = true;

@@ -164,6 +164,61 @@ class LocationDisclosureDialog {
     return false;
   }
 
+  /// Guides the user to grant 'Allow all the time' background location access
+  /// so GPS updates continue even after the app is closed from recents.
+  static Future<void> ensureBackgroundLocationPermission() async {
+    final permission = await Geolocator.checkPermission();
+    if (permission == LocationPermission.always ||
+        permission == LocationPermission.denied ||
+        permission == LocationPermission.deniedForever) {
+      return;
+    }
+
+    // permission == LocationPermission.whileInUse
+    final bool? openSettings = await Get.dialog<bool>(
+      AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        title: Row(
+          children: [
+            Icon(Icons.my_location_rounded, color: Colors.green.shade700),
+            const SizedBox(width: 10),
+            const Expanded(
+              child: Text(
+                "Enable Background Location",
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: const Text(
+          "To keep sending your work route when the app is closed or screen is off, please select 'Allow all the time' in Location permissions.",
+          style: TextStyle(fontSize: 13.5, color: Colors.black87),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Get.back(result: false),
+            child: const Text("Continue"),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green.shade700,
+              foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+            onPressed: () => Get.back(result: true),
+            child: const Text("Open Settings"),
+          ),
+        ],
+      ),
+    );
+
+    if (openSettings == true) {
+      await Geolocator.openAppSettings();
+    }
+  }
+
   static Widget _bulletPoint({
     required IconData icon,
     required String title,
